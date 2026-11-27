@@ -9,6 +9,9 @@ import {
   ExternalLink, Users, AlertTriangle, RefreshCw, BarChart3, TrendingUp,
   Sparkles, ArrowRight, Shield, Zap, Check, ChevronRight, Layers
 } from 'lucide-react';
+import LiveDashboard from './LiveDashboard.jsx';
+import LiveSimulator from './LiveSimulator.jsx';
+import LiveOpenNpl from './LiveOpenNpl.jsx';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('welcome');
@@ -493,7 +496,10 @@ export default function App() {
         {/* ========================================================================= */}
         {/* TAB 2: ANALYST DASHBOARD */}
         {/* ========================================================================= */}
-        {activeTab === 'dashboard' && (
+        {activeTab === 'dashboard' && <LiveDashboard />}
+        {activeTab === 'simulator' && <LiveSimulator />}
+        {activeTab === 'opennpl' && <LiveOpenNpl />}
+        {false && (
           <div className="flex flex-row min-h-[calc(100vh-140px)]">
             
             {/* LEFT PURPLE SIDEBAR ACCENT */}
@@ -775,7 +781,7 @@ export default function App() {
         {/* ========================================================================= */}
         {/* TAB 3: ML PREDICTION SANDBOX */}
         {/* ========================================================================= */}
-        {activeTab === 'simulator' && (
+        {false && (
           <div className="max-w-7xl mx-auto p-6 md:p-8 space-y-6">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
               <div>
@@ -926,7 +932,7 @@ export default function App() {
         {/* ========================================================================= */}
         {/* TAB 4: OPENNPL REGULATORY BRIDGE */}
         {/* ========================================================================= */}
-        {activeTab === 'opennpl' && (
+        {false && (
           <div className="max-w-7xl mx-auto p-6 md:p-8 space-y-6">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
               <div>

@@ -1,0 +1,22 @@
+{
+  "0": {
+    "name": "Active Cash-Advance Revolvers",
+    "description": "Mid-to-high limit customers (avg ~228k) who carry moderate balances (~52% utilization) and rely heavily on cash advances (~209k total, most of their spend) via frequent ATM and POS drawings. Short tenure (~19 months) and near-zero delinquency; active, credit-dependent users who are not yet in trouble."
+  },
+  "1": {
+    "name": "Dormant Low-Utilization Holders",
+    "description": "Largest group (241). Decent limits (~181k) but almost unused: ~3% utilization, tiny balances, minimal spend and few drawings. Low-risk, low-revenue customers who keep the card as a reserve or backup; candidates for activation campaigns."
+  },
+  "2": {
+    "name": "High-Limit Heavy Borrowers",
+    "description": "Small premium segment (57) with the highest limits (~489k avg), balances (~315k) and total spend (~826k), mostly cash advances, with high utilization (~65%) and large payments. Longest active histories among new accounts (~25 months), low delinquency. High-value but high-exposure customers needing close monitoring."
+  },
+  "3": {
+    "name": "Frequent POS Card Spenders",
+    "description": "Tiny group (10) that uses the card as a purchasing tool: very high POS spend (~513k) and ~200 drawings, almost no cash advances or other spend, with large payments and moderate utilization (~34%). Highest delinquency days past due (~1.6) among the active groups and 20% ever delinquent, though; engaged transactors with some payment-timing risk."
+  },
+  "4": {
+    "name": "Long-Tenure Delinquent Borrowers",
+    "description": "Older accounts (~80 months) with modest limits (~111k) and mid utilization (~40%), borrowing mainly via cash advances. Defining trait is delinquency: 85% have been delinquent, with max days past due averaging ~68. The highest credit-risk segment; suited for collections or risk-mitigation strategies."
+  }
+}

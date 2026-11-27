@@ -1,0 +1,46 @@
+// API client for the FinSight backend (defaults to http://localhost:8000).
+// Override with a Vite env var:  VITE_API_URL=http://your-host:8000
+
+const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+async function request(path, options = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    ...options,
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`${res.status} ${res.statusText}: ${body}`);
+  }
+  return res.json();
+}
+
+export const api = {
+  health: () => request("/health"),
+  kpis: () => request("/api/dashboard/kpis"),
+  purposeBreakdown: () => request("/api/dashboard/purpose-breakdown"),
+  monthlyTransactions: () => request("/api/dashboard/monthly-transactions"),
+  view: (name, limit = 1000) => request(`/api/views/${name}?limit=${limit}`),
+  exportUrl: (name) => `${BASE}/api/export/${name}`,
+
+  predictFraud: (payload) =>
+    request("/api/predict/fraud", { method: "POST", body: JSON.stringify(payload) }),
+  predictProfile: (payload) =>
+    request("/api/predict/customer-profile", { method: "POST", body: JSON.stringify(payload) }),
+  predictBatch: async (model, file) => {
+    const form = new FormData();
+    form.append("model", model);
+    form.append("file", file);
+    const res = await fetch(`${BASE}/api/predict/batch`, { method: "POST", body: form });
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    return res.json();
+  },
+
+  complianceNpl: () => request("/api/compliance/npl"),
+  complianceFlagged: (limit = 100) => request(`/api/compliance/npl-flagged?limit=${limit}`),
+
+  login: (username, password) =>
+    request("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+};
+
+export default api;
