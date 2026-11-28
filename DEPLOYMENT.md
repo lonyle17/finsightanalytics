@@ -1,3 +1,108 @@
-FinSight's production frontend is served at `https://finsightanalytics.space/` and `https://www.finsightanalytics.space/`. Pushes to `main` install the locked dependencies on Node 24, lint the source, build with Vite, and verify the packaged homepage through the scoped EC2 release command. The current and previous verified releases support rollback.
+# Deployment — FinSight Analytics
 
-The current app uses sample data bundled with the frontend. The API and database implementation described in the README are pending source delivery.
+## What's already live
+
+- Production frontend: https://finsightanalytics.space / https://www.finsightanalytics.space
+- Pushes to `main` install deps (Node 24), lint, build with Vite, and deploy to EC2
+  (see `.github/workflows/paid-site.yml`).
+
+## Why the dashboard/ML tabs show "NetworkError"
+
+The React app calls the FastAPI backend through `src/api.js`. In local dev the base URL is
+`http://localhost:8000`, but in production there is **no backend at that address** (the browser
+is looking at the visitor's own machine), so every fetch fails with `NetworkError`.
+
+**Fix:** deploy the backend on the same EC2 host and proxy `/api` to it, then build the frontend
+with an empty `VITE_API_URL` (same-origin).
+
+---
+
+## 1. Deploy the FastAPI backend on the EC2 host
+
+1. Make sure these ship with the repo (they do): `backend/`, `ml/`, `db.py`, `requirements.txt`, `npl_outputs/`.
+2. Install Python deps:
+   ```bash
+   pip install -r requirements.txt -r backend/requirements.txt
+   ```
+3. Create `backend/.env`:
+   ```
+   DATABASE_URL=mysql://USER:PASSWORD@HOST:PORT/credit
+   JWT_SECRET=<random-string>
+   CORS_ORIGINS=https://finsightanalytics.space,https://www.finsightanalytics.space
+   ```
+   > Write the MySQL password **raw** (no quotes, no `%xx`-encoding).
+4. Run the backend as a service (systemd or pm2), bound to localhost:
+   ```bash
+   python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+   # or: gunicorn -k uvicorn.workers.UvicornWorker backend.main:app -b 127.0.0.1:8000
+   ```
+
+## 2. Proxy `/api` to the backend (nginx)
+
+In the `server` block that serves the frontend, add:
+
+```nginx
+location /api/        { proxy_pass http://127.0.0.1:8000; proxy_set_header Host $host; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; }
+location /health      { proxy_pass http://127.0.0.1:8000/health; }
+location /docs        { proxy_pass http://127.0.0.1:8000/docs; }
+location /openapi.json{ proxy_pass http://127.0.0.1:8000/openapi.json; }
+```
+
+Then `nginx -t && systemctl reload nginx`.
+
+## 3. Point the frontend at the backend
+
+Because nginx proxies `/api` on the same domain, build the frontend with an **empty** base:
+
+```
+VITE_API_URL=""
+```
+
+Set this in the GitHub Actions build environment (or add a `.env.production` with `VITE_API_URL=`).
+`src/api.js` already treats an empty `VITE_API_URL` as "same origin".
+
+> Alternative (separate API host): deploy the backend at `https://api.finsightanalytics.space`,
+> set `VITE_API_URL=https://api.finsightanalytics.space`, and add that origin to `CORS_ORIGINS`.
+
+## 4. Database + data
+
+- The backend reads the MySQL **`credit`** schema. Point `DATABASE_URL` at the same MySQL used in dev.
+- If the database is empty, create the schema/seed/views:
+  ```bash
+  mysql -u <user> -p < mysql/credit_risk_schema.sql
+  mysql -u <user> -p credit < mysql/seed_synthetic.sql
+  mysql -u <user> -p credit < mysql/fraud_dashboard_view.sql
+  ```
+- To load real data, put the raw CSVs in `data/raw/` and run:
+  ```bash
+  python etl_scripts/load_sample_data.py --db "mysql://…"
+  ```
+
+## 5. ML models
+
+The trained models (`ml/models/*.joblib`) ship with the repo and load automatically on first
+prediction. No extra step.
+
+## 6. ML sandbox — new-data pipeline
+
+- **Customer profile** (real-time): the form POSTs `18` feature values to `/api/predict/customer-profile`.
+- **Fraud batch** (file): uploads a CSV with columns `amount,v1..v28` to `/api/predict/batch`.
+
+Both work once `/api` is reachable (steps 1–3).
+
+## 7. openNPL — default state
+
+- The openNPL tab reads the **committed** report `npl_outputs/npl_summary.json` via
+  `/api/compliance/npl` — works out of the box.
+- The per-loan detail (`npl_outputs/npl_flagged_loans.csv`) is **not in the repo** (CSV files are
+  git-ignored), so `/api/compliance/npl-flagged` returns 404 and the tab shows a graceful note.
+- The **full openNPL module** (Django + PostgreSQL) is a separate, not-yet-deployed stack. Until it's
+  connected, the tab shows a default "module not connected" landing; once connected, repoint the
+  compliance endpoints at it.
+
+## Verify
+
+```bash
+curl https://www.finsightanalytics.space/health              # -> {"status":"ok"}
+curl https://www.finsightanalytics.space/api/dashboard/kpis  # -> JSON of KPIs
+```

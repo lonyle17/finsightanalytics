@@ -1,7 +1,8 @@
-// API client for the FinSight backend (defaults to http://localhost:8000).
-// Override with a Vite env var:  VITE_API_URL=http://your-host:8000
+// API client for the FinSight backend (defaults to http://localhost:8000 for local dev).
+// Production: set VITE_API_URL="" to use the SAME origin (when nginx proxies /api to the backend),
+// or VITE_API_URL=https://api.example.com for a separate API host.
 
-const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 async function request(path, options = {}) {
   const res = await fetch(`${BASE}${path}`, {
