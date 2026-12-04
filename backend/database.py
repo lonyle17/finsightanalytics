@@ -34,6 +34,8 @@ def dsn() -> str:
 
 def get_conn(dsn_str: str | None = None):
     u = urlparse(dsn_str or dsn())
+    ca = os.environ.get("MYSQL_SSL_CA")
+    tls = {"ssl_ca": ca, "ssl_verify_cert": True, "ssl_verify_identity": True} if ca else {}
     return pymysql.connect(
         host=u.hostname or "localhost",
         port=u.port or 3306,
@@ -43,6 +45,10 @@ def get_conn(dsn_str: str | None = None):
         charset="utf8mb4",
         autocommit=True,
         cursorclass=pymysql.cursors.DictCursor,
+        connect_timeout=5,
+        read_timeout=10,
+        write_timeout=5,
+        **tls,
     )
 
 

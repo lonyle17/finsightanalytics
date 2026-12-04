@@ -45,7 +45,9 @@ export default function LiveDashboard() {
     <div className="max-w-7xl mx-auto p-6 md:p-8 space-y-6">
       <div>
         <h2 className="text-2xl font-heading font-bold text-white">Live Portfolio Dashboard</h2>
-        <p className="text-sm text-slate-400">Sourced from the MySQL <code>credit</code> schema via FastAPI.</p>
+        <p className="text-sm text-slate-400">
+          {kpis.data_mode === 'synthetic' ? 'Showing synthetic sample data from MySQL.' : 'Sourced from MySQL.'}
+        </p>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

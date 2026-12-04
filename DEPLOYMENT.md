@@ -6,6 +6,14 @@
 - Pushes to `main` install deps (Node 24), lint, build with Vite, and deploy to EC2
   (see `.github/workflows/paid-site.yml`).
 
+## Production dashboard
+
+The shared UST EC2 serves the frontend and proxies the dashboard endpoints to the loopback-only FinSight FastAPI service. That service runs `backend.public_dashboard:app` with a TLS-verified, read-only MySQL account for `2026_3dsa_1_finsightanalytics`. Its production environment is managed on EC2. The frontend uses same-origin API URLs by default for production builds.
+
+The SQL in `mysql/production/` is a separately reviewed one-time bootstrap for an existing, verified empty schema. Take a private schema backup before applying the numbered scripts. Run 01, the optional synthetic sample data in 02, and 03 in order using a session already scoped to the intended schema. Run 04 to verify the resulting objects and row counts. The normal frontend workflow does not apply these scripts. Stop and inspect the schema after any partial failure.
+
+The full API instructions below are for development or a separate reviewed rollout. The public production dashboard service exposes aggregate queries only.
+
 ## Why the dashboard/ML tabs show "NetworkError"
 
 The React app calls the FastAPI backend through `src/api.js`. In local dev the base URL is

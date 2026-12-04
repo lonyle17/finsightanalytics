@@ -1,0 +1,38 @@
+"""Production entry point for the aggregate MySQL dashboard."""
+from __future__ import annotations
+
+import os
+from urllib.parse import urlparse
+
+import pymysql
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from . import dashboard, database
+
+SCHEMA = "2026_3dsa_1_finsightanalytics"
+dsn = urlparse(os.environ.get("DATABASE_URL", ""))
+if dsn.path != f"/{SCHEMA}" or not dsn.hostname or not os.environ.get("MYSQL_SSL_CA"):
+    raise RuntimeError("FinSight requires its named MySQL schema and a trusted CA")
+
+app = FastAPI(title="FinSight Analytics Dashboard", docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(dashboard.router)
+
+
+@app.exception_handler(pymysql.MySQLError)
+async def unavailable(_request: Request, _error: pymysql.MySQLError):
+    return JSONResponse({"detail": "FinSight database is temporarily unavailable."}, status_code=503)
+
+
+@app.get("/health")
+def health():
+    database.query("SELECT loan_status_id FROM loan_origination LIMIT 0")
+    database.query("SELECT txn_count FROM monthly_transaction_summary LIMIT 0")
+    database.query("SELECT fraud_count FROM v_fraud_dashboard LIMIT 0")
+    return {"status": "ok"}
+
+
+@app.get("/api/views/v_fraud_dashboard")
+def fraud_dashboard():
+    rows = database.query("SELECT * FROM v_fraud_dashboard ORDER BY month DESC LIMIT 120")
+    return {"view": "v_fraud_dashboard", "count": len(rows), "rows": rows}
