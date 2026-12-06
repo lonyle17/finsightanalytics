@@ -17,11 +17,11 @@ import json
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, Response
 
-from . import auth, dashboard, database, inference, schemas
+from . import auth, dashboard, database, predictions, schemas
 
 # Views/tables that may be read verbatim through the generic viewer/export.
 VIEW_WHITELIST = {
@@ -149,27 +149,9 @@ def export_view(name: str):
 
 
 # --------------------------------------------------------------------------
-# predictions
+# predictions (shared inference-only router; also mounted in production)
 # --------------------------------------------------------------------------
-@app.post("/api/predict/fraud", response_model=schemas.FraudPrediction)
-def predict_fraud(body: schemas.FraudInput):
-    return inference.predict_fraud(body.model_dump())
-
-
-@app.post("/api/predict/customer-profile", response_model=schemas.ProfilePrediction)
-def predict_profile(body: schemas.CustomerProfileInput):
-    return inference.predict_profile(body.model_dump())
-
-
-@app.post("/api/predict/batch")
-async def predict_batch(model: str = Form(...), file: UploadFile = File(...)):
-    if model not in ("fraud", "customer-profile"):
-        raise HTTPException(status_code=400, detail="model must be 'fraud' or 'customer-profile'")
-    content = (await file.read()).decode("utf-8")
-    reader = csv.DictReader(io.StringIO(content))
-    fn = inference.predict_fraud if model == "fraud" else inference.predict_profile
-    results = [fn(row) for row in reader]
-    return {"model": model, "count": len(results), "predictions": results}
+app.include_router(predictions.router)
 
 
 # --------------------------------------------------------------------------

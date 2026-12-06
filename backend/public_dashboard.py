@@ -1,4 +1,9 @@
-"""Production entry point for the aggregate MySQL dashboard."""
+"""Production entry point: read-only dashboard plus inference-only predictions.
+
+Only aggregate MySQL reads and the model-inference routes are mounted. Auth,
+CSV exports, and the generic view browser remain in ``backend.main`` so they are
+not exposed by the production service.
+"""
 from __future__ import annotations
 
 import os
@@ -8,7 +13,7 @@ import pymysql
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import dashboard, database
+from . import dashboard, database, predictions
 
 SCHEMA = "2026_3dsa_1_finsightanalytics"
 dsn = urlparse(os.environ.get("DATABASE_URL", ""))
@@ -17,6 +22,7 @@ if dsn.path != f"/{SCHEMA}" or not dsn.hostname or not os.environ.get("MYSQL_SSL
 
 app = FastAPI(title="FinSight Analytics Dashboard", docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(dashboard.router)
+app.include_router(predictions.router)
 
 
 @app.exception_handler(pymysql.MySQLError)
