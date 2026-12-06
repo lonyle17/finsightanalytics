@@ -6,7 +6,7 @@ const BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? "http://loca
 
 async function request(path, options = {}) {
   const res = await fetch(`${BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    headers: { "Content-Type": "application/json", ...options.headers },
     ...options,
   });
   if (!res.ok) {
@@ -21,6 +21,9 @@ export const api = {
   kpis: () => request("/api/dashboard/kpis"),
   purposeBreakdown: () => request("/api/dashboard/purpose-breakdown"),
   monthlyTransactions: () => request("/api/dashboard/monthly-transactions"),
+  risk: () => request("/api/dashboard/risk"),
+  fraud: () => request("/api/dashboard/fraud"),
+  collections: () => request("/api/dashboard/collections"),
   view: (name, limit = 1000) => request(`/api/views/${name}?limit=${limit}`),
   exportUrl: (name) => `${BASE}/api/export/${name}`,
 

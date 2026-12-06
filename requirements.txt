@@ -17,6 +17,7 @@ numpy==2.5.4
 
 # --- Database drivers ---
 pymysql==1.1.1            # MySQL — main platform
+cryptography==51.0.1      # MySQL 8 caching_sha2_password auth for PyMySQL
 psycopg2-binary==2.9.13   # PostgreSQL — openNPL module only
 
 # --- Machine learning ---

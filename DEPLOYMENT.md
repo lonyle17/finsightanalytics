@@ -14,14 +14,12 @@ The SQL in `mysql/production/` is a separately reviewed one-time bootstrap for a
 
 The full API instructions below are for development or a separate reviewed rollout. The public production service exposes aggregate queries and model inference only — no auth, exports, or generic table browser.
 
-## Why the dashboard/ML tabs show "NetworkError"
+## Why some tabs show “unavailable”
 
-The React app calls the FastAPI backend through `src/api.js`. In local dev the base URL is
-`http://localhost:8000`, but in production there is **no backend at that address** (the browser
-is looking at the visitor's own machine), so every fetch fails with `NetworkError`.
-
-**Fix:** deploy the backend on the same EC2 host and proxy `/api` to it, then build the frontend
-with an empty `VITE_API_URL` (same-origin).
+The React app uses same-origin API URLs in production builds. `/api/dashboard/*` is proxied to the
+FinSight FastAPI service and works. `/api/predict/*` and `/api/compliance/*` need their service
+routes and nginx locations; until those are deployed, the ML Sandbox and Compliance tabs show a
+designed unavailable state instead of a raw `NetworkError`.
 
 ---
 
@@ -119,21 +117,40 @@ Prediction routes are inference-only and never query MySQL.
 The static-site workflow ships only `deploy/site/`. Deploy the updated `backend/` and
 `ml/models/` to the host and restart the FastAPI service separately.
 
-## 7. openNPL — default state
+## 7. Dashboard views
+
+The Analyst Dashboard exposes four views through `backend/dashboard.py`:
+
+| View | Endpoint | Basis |
+|---|---|---|
+| Portfolio | `/api/dashboard/kpis`, `/purpose-breakdown`, `/monthly-transactions` | Existing aggregates |
+| NPL & Delinquency | `/api/dashboard/risk` | `loan_origination`, `loan_payment`, `ref_loan_status` |
+| Fraud | `/api/dashboard/fraud` | `card_transaction`, `fraud_case` |
+| Collections | `/api/dashboard/collections` | `loan_payment` |
+
+All routes are read-only, use existing tables (no migration), and live under `/api/dashboard/`,
+which the restricted nginx block already proxies. Deploy the updated `backend/` and restart
+`backend.public_dashboard:app`; no nginx or schema change is required.
+
+## 8. openNPL — default state
 
 - The openNPL tab reads the **committed** report `npl_outputs/npl_summary.json` via
-  `/api/compliance/npl` — works out of the box.
+  `/api/compliance/npl`. That endpoint is mounted by the development API and must be added to the
+  restricted production service before the tab can show live data.
 - The per-loan detail (`npl_outputs/npl_flagged_loans.csv`) is **not in the repo** (CSV files are
   git-ignored), so `/api/compliance/npl-flagged` returns 404 and the tab shows a graceful note.
-- The **full openNPL module** (Django + PostgreSQL) is a separate, not-yet-deployed stack. Until it's
-  connected, the tab shows a default "module not connected" landing; once connected, repoint the
-  compliance endpoints at it.
+- Until the compliance endpoint is mounted and proxied, the production tab shows a designed
+  "Compliance reporting is unavailable" state rather than a raw error.
+- The **full openNPL module** (Django + PostgreSQL) is a separate, not-yet-deployed stack.
 
 ## Verify
 
 ```bash
 curl https://www.finsightanalytics.space/health              # -> {"status":"ok"}
 curl https://www.finsightanalytics.space/api/dashboard/kpis  # -> JSON of KPIs
+curl https://www.finsightanalytics.space/api/dashboard/risk
+curl https://www.finsightanalytics.space/api/dashboard/fraud
+curl https://www.finsightanalytics.space/api/dashboard/collections
 curl -s -X POST https://www.finsightanalytics.space/api/predict/batch \
   -F model=fraud -F file=@test_inputs/fraud_5rows.csv        # -> {"model":"fraud","count":5,...}
 ```

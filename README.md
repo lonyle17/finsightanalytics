@@ -1,11 +1,11 @@
 # FinSight Analytics — Loan Portfolio Risk & BI Platform
 
 > **UST 3DSA-1 | DSA4157: Business Intelligence**
-> Proposed domain: `finsightanalytics.com`
+> Demo domain: `finsightanalytics.space`
 
 FinSight Analytics is a fintech business intelligence dashboard built on an analytical banking schema, delivering:
 
-- **Interactive Portfolio Risk Monitoring** — early delinquency (1–30 DPD), NPL tracking, and loan-purpose distributions.
+- **Multi-view Portfolio Analytics** — exposure, NPL/delinquency, fraud, and collections dashboards.
 - **Predictive ML Scoring Sandbox** — real-time customer profiling and fraud batch scoring from trained models.
 - **OpenNPL Compliance Bridge** — automated mapping to EBA non-performing-loan standards (>90 DPD).
 
@@ -116,10 +116,10 @@ Override with a Vite env var if needed: `VITE_API_URL=http://your-host:8000`.
 
 ### 7. Test
 
-- **Dashboard** → live KPIs + charts from MySQL.
+- **Dashboard** → four views (Portfolio, NPL & Delinquency, Fraud, Collections) backed by MySQL.
 - **ML Sandbox** → customer-profile form (18 fields) + fraud CSV upload
   (use `test_inputs/fraud_5rows.csv`).
-- **openNPL** → compliance summary + severity + flagged loans.
+- **Compliance** → compliance summary + severity + flagged loans.
 
 ---
 
