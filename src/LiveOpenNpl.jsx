@@ -9,6 +9,9 @@ export default function LiveOpenNpl() {
   const [summary, setSummary] = useState(null);
   const [flagged, setFlagged] = useState([]);
   const [unavailable, setUnavailable] = useState(false);
+  const [ingestResult, setIngestResult] = useState(null);
+  const [ingestError, setIngestError] = useState(null);
+  const [ingesting, setIngesting] = useState(false);
 
   useEffect(() => {
     api.complianceNpl()
@@ -18,6 +21,26 @@ export default function LiveOpenNpl() {
       .then((response) => setFlagged(response.rows || []))
       .catch(() => {});
   }, []);
+
+  async function handleIngest(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setIngesting(true);
+    setIngestError(null);
+    setIngestResult(null);
+    try {
+      const result = await api.ingestCompliance(file);
+      setIngestResult(result);
+      const [s, f] = await Promise.all([api.complianceNpl(), api.complianceFlagged(50)]);
+      setSummary(s);
+      setFlagged(f.rows || []);
+    } catch (err) {
+      setIngestError(err.message);
+    } finally {
+      setIngesting(false);
+      event.target.value = "";
+    }
+  }
 
   if (unavailable) {
     return (
@@ -54,7 +77,18 @@ export default function LiveOpenNpl() {
       <div className="flex items-center gap-3">
         <ShieldCheck className="h-7 w-7 text-emerald-400" aria-hidden="true" />
         <div>
-          <h1 className="font-heading text-2xl font-bold text-white">Compliance reporting</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-heading text-2xl font-bold text-white">Compliance reporting</h1>
+            {summary.source === "live" ? (
+              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                Live
+              </span>
+            ) : (
+              <span className="rounded-full bg-slate-700/50 px-2 py-0.5 text-[10px] font-semibold text-slate-400">
+                Static
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-400">
             {summary.report} · EBA NPL template mapping.
           </p>
@@ -127,6 +161,27 @@ export default function LiveOpenNpl() {
           </div>
         )}
       </section>
+
+      {summary.source === "live" && (
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+          <h2 className="text-sm font-semibold text-slate-200">Ingest new loans (CSV)</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            Upload a CSV with columns <code>loan_identifier,counterparty_identifier,…</code>. Rows are
+            validated against the NPL schema; if any row is invalid, nothing is inserted and an error is shown.
+          </p>
+          <label className="mt-3 flex cursor-pointer items-center justify-center rounded-xl border-2 border-dashed border-slate-700 px-4 py-6 hover:border-slate-500">
+            <span className="text-xs text-slate-400">Choose a CSV file to upload</span>
+            <input type="file" accept=".csv" className="hidden" onChange={handleIngest} disabled={ingesting} />
+          </label>
+          {ingesting && <p className="mt-2 text-xs text-slate-400" role="status">Ingesting…</p>}
+          {ingestError && <p className="mt-2 text-xs text-red-400">{ingestError}</p>}
+          {ingestResult && (
+            <p className="mt-2 text-xs text-emerald-400">
+              Inserted {ingestResult.inserted} loan(s); live and static summaries refreshed.
+            </p>
+          )}
+        </section>
+      )}
     </PageContainer>
   );
 }

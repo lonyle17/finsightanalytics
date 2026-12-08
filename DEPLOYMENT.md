@@ -150,16 +150,25 @@ no nginx or schema change is required. Exports are capped at 50,000 rows and 5,0
 > The exports expose row-level data and currently operate on synthetic demo data. Before loading
 > real borrower or transaction data, put the export endpoints behind authentication/authorization.
 
-## 9. openNPL — default state
+## 9. openNPL
 
-- The openNPL tab reads the **committed** report `npl_outputs/npl_summary.json` via
-  `/api/compliance/npl`. That endpoint is mounted by the development API and must be added to the
-  restricted production service before the tab can show live data.
-- The per-loan detail (`npl_outputs/npl_flagged_loans.csv`) is **not in the repo** (CSV files are
-  git-ignored), so `/api/compliance/npl-flagged` returns 404 and the tab shows a graceful note.
-- Until the compliance endpoint is mounted and proxied, the production tab shows a designed
-  "Compliance reporting is unavailable" state rather than a raw error.
-- The **full openNPL module** (Django + PostgreSQL) is a separate, not-yet-deployed stack.
+- **Static report (production):** the Compliance tab reads the committed `npl_outputs/npl_summary.json`
+  via `/api/compliance/npl`. The production service (`backend.public_dashboard:app`) now mounts this
+  endpoint, so the tab shows the static report ("Static" badge) instead of "unavailable".
+- **Live bridge (local demo, scenario 2):** the dev API (`backend.main:app`) additionally tries the
+  local openNPL PostgreSQL first when `OPENNPL_DATABASE_URL` is set in `backend/.env`; the tab then
+  shows live numbers with a "Live" badge and falls back to the static report otherwise. This only
+  works when the backend and the openNPL PostgreSQL run on the same machine.
+- **Refresh the static report on the live site** — run the ETL + report locally, then commit + push:
+  ```bash
+  python etl_scripts/npl_export.py --db "postgresql://…"   # MySQL credit -> Postgres npl
+  python etl_scripts/npl_report.py --db "postgresql://…"   # npl -> npl_outputs/*
+  git add npl_outputs/npl_summary.json && git commit -m "refresh NPL report" && git push
+  ```
+  The CI redeploys the frontend and the updated JSON is served by the compliance endpoint.
+- **Per-loan detail** (`npl_outputs/npl_flagged_loans.csv`) is not committed (CSV git-ignored);
+  in production the flagged-loans table shows the designed "not included" note. The full openNPL
+  module (Django + PostgreSQL) remains a separate, locally-demoed stack.
 
 ## Verify
 

@@ -7,6 +7,8 @@ read-only and currently operate on synthetic/demo data.
 """
 from __future__ import annotations
 
+import csv
+import json
 import os
 from urllib.parse import urlparse
 
@@ -15,6 +17,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import dashboard, dashboard_export, database, predictions
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NPL_SUMMARY = os.path.join(_ROOT, "npl_outputs", "npl_summary.json")
+NPL_FLAGGED = os.path.join(_ROOT, "npl_outputs", "npl_flagged_loans.csv")
 
 SCHEMA = "2026_3dsa_1_finsightanalytics"
 dsn = urlparse(os.environ.get("DATABASE_URL", ""))
@@ -44,3 +50,25 @@ def health():
 def fraud_dashboard():
     rows = database.query("SELECT * FROM v_fraud_dashboard ORDER BY month DESC LIMIT 120")
     return {"view": "v_fraud_dashboard", "count": len(rows), "rows": rows}
+
+
+@app.get("/api/compliance/npl")
+def compliance_npl():
+    # Production serves the committed static report (no local openNPL PostgreSQL here).
+    try:
+        with open(NPL_SUMMARY, encoding="utf-8") as f:
+            summary = json.load(f)
+        summary["source"] = "static"
+        return summary
+    except FileNotFoundError:
+        return JSONResponse({"detail": "Compliance report unavailable."}, status_code=404)
+
+
+@app.get("/api/compliance/npl-flagged")
+def compliance_flagged(limit: int = 100):
+    try:
+        with open(NPL_FLAGGED, encoding="utf-8", newline="") as f:
+            reader = csv.DictReader(f)
+            return {"source": "static", "rows": [row for _, row in zip(range(min(limit, 10000)), reader)]}
+    except FileNotFoundError:
+        return JSONResponse({"detail": "Flagged loans unavailable."}, status_code=404)

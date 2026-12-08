@@ -17,11 +17,11 @@ import json
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, Response
 
-from . import auth, dashboard, dashboard_export, database, predictions, schemas
+from . import auth, dashboard, dashboard_export, database, open_npl, predictions, schemas
 
 # Views/tables that may be read verbatim through the generic viewer/export.
 VIEW_WHITELIST = {
@@ -160,9 +160,17 @@ app.include_router(predictions.router)
 # --------------------------------------------------------------------------
 @app.get("/api/compliance/npl")
 def compliance_npl():
+    # Live bridge (demo scenario 2): prefer the local openNPL Postgres when configured.
+    if open_npl.dsn():
+        try:
+            return open_npl.live_summary()
+        except Exception:
+            pass  # fall through to the static report
     try:
         with open(NPL_SUMMARY, encoding="utf-8") as f:
-            return json.load(f)
+            summary = json.load(f)
+        summary["source"] = "static"
+        return summary
     except FileNotFoundError:
         raise HTTPException(
             status_code=404,
@@ -172,12 +180,34 @@ def compliance_npl():
 
 @app.get("/api/compliance/npl-flagged")
 def compliance_flagged(limit: int = 100):
+    if open_npl.dsn():
+        try:
+            return {"source": "live", "rows": open_npl.live_flagged(limit)}
+        except Exception:
+            pass
     try:
         with open(NPL_FLAGGED, encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
-            return {"rows": [row for _, row in zip(range(min(limit, 10000)), reader)]}
+            return {"source": "static", "rows": [row for _, row in zip(range(min(limit, 10000)), reader)]}
     except FileNotFoundError:
         raise HTTPException(
             status_code=404,
             detail="NPL flagged loans not found; run `python etl_scripts/npl_report.py` first",
         ) from None
+
+
+@app.post("/api/compliance/ingest")
+async def compliance_ingest(file: UploadFile = File(...)):
+    if not open_npl.dsn():
+        raise HTTPException(
+            status_code=400,
+            detail="openNPL live bridge not configured (set OPENNPL_DATABASE_URL)",
+        )
+    content = (await file.read()).decode("utf-8")
+    try:
+        result = open_npl.ingest_csv(content)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    return result

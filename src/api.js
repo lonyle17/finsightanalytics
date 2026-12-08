@@ -55,6 +55,20 @@ export const api = {
 
   complianceNpl: () => request("/api/compliance/npl"),
   complianceFlagged: (limit = 100) => request(`/api/compliance/npl-flagged?limit=${limit}`),
+  ingestCompliance: async (file) => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${BASE}/api/compliance/ingest`, { method: "POST", body: form });
+    if (!res.ok) {
+      let message = `${res.status} ${res.statusText}`;
+      try {
+        const body = await res.json();
+        if (body.detail) message = body.detail;
+      } catch { /* ignore */ }
+      throw new Error(message);
+    }
+    return res.json();
+  },
 
   login: (username, password) =>
     request("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),

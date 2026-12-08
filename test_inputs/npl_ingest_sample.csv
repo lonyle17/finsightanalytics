@@ -1,0 +1,4 @@
+loan_identifier,counterparty_identifier,date_of_origination,principal_balance,days_in_pastdue,current_interest_rate,product_type
+LOAN-90001,CP-90001,2024-01-15,25000.00,0,0.12,personal
+LOAN-90002,CP-90002,2023-06-01,45000.00,120,0.18,auto
+LOAN-90003,CP-90003,2022-01-01,80000.00,400,0.22,mortgage

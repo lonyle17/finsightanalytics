@@ -126,6 +126,56 @@ Override with a Vite env var if needed: `VITE_API_URL=http://your-host:8000`.
 
 ---
 
+## Local openNPL (compliance) — optional
+
+The compliance module is a **mirror of the openNPL EBA NPL template** stored in PostgreSQL, plus an
+optional **live bridge** and a validated **CSV ingest** for local demos.
+
+### Prerequisites
+
+- **PostgreSQL** (local) — holds the `npl` mirror schema.
+- `psycopg2-binary` (already in `requirements.txt`).
+
+### 1. Create the `npl` schema and load data
+
+```bash
+python etl_scripts/npl_export.py --db "postgresql://user:pass@localhost:5432/db"
+```
+
+Creates the `npl` schema (from `sql_schema/npl_schema.sql`) and maps `credit.loan_origination`
+into it (counterparty, loan, enforcement).
+
+### 2. Generate the static compliance report
+
+```bash
+python etl_scripts/npl_report.py --db "postgresql://user:pass@localhost:5432/db"
+```
+
+Writes `npl_outputs/npl_summary.json` and `npl_outputs/npl_flagged_loans.csv`.
+
+### 3. Enable the live bridge
+
+Add to `backend/.env`:
+
+```
+OPENNPL_DATABASE_URL=postgresql://user:pass@localhost:5432/db
+```
+
+Restart the backend. The **Compliance** tab now queries the `npl` schema live (shows a **Live** badge).
+Leave `OPENNPL_DATABASE_URL` unset to use the committed static report instead.
+
+### 4. Ingest new loans (live bridge only)
+
+With the live bridge enabled, the Compliance tab shows an **"Ingest new loans (CSV)"** upload. The CSV
+needs at least `loan_identifier,counterparty_identifier` (optional: `days_in_pastdue`,
+`principal_balance`, `current_interest_rate`, `loan_status`, `severity`, dates, …). Every row is
+validated against the schema; if any row is invalid, nothing is inserted and an error is returned.
+A successful ingest updates both the live and static summaries.
+
+Sample: `test_inputs/npl_ingest_sample.csv`.
+
+---
+
 ## Notes
 
 - **Trained models** are committed in `ml/models/*.joblib`, so prediction works
@@ -135,9 +185,17 @@ Override with a Vite env var if needed: `VITE_API_URL=http://your-host:8000`.
   python ml/train_fraud.py extract && python ml/train_fraud.py train
   python ml/train_customer_profiles.py extract --db "mysql://…" && python ml/train_customer_profiles.py cluster && python ml/train_customer_profiles.py train
   ```
-- **NPL compliance** is a separate PostgreSQL stack. `npl_outputs/npl_summary.json`
-  is committed (so `/api/compliance/npl` works), but `npl_outputs/npl_flagged_loans.csv`
-  is not (CSV files are git-ignored). Regenerate it with
-  `python etl_scripts/npl_report.py` once the openNPL Postgres schema is up.
+- **NPL compliance** is a separate PostgreSQL stack:
+  - **Static report (production):** `npl_outputs/npl_summary.json` is committed; the
+    Compliance tab reads it via `/api/compliance/npl`.
+  - **Live bridge (local demo, scenario 2):** set `OPENNPL_DATABASE_URL` in `backend/.env`
+    to the PostgreSQL `npl` schema and the tab queries it live (shows a "Live" badge);
+    leave it unset to use the static report.
+  - **Refresh the static report on the live site** (regenerate, then commit + push):
+    ```bash
+    python etl_scripts/npl_export.py --db "postgresql://…"   # MySQL credit -> Postgres npl
+    python etl_scripts/npl_report.py --db "postgresql://…"   # npl -> npl_outputs/*
+    git add npl_outputs/npl_summary.json && git commit -m "refresh NPL report" && git push
+    ```
 - **CSV files** are git-ignored except `test_inputs/*.csv`.
 - `docs/` and `data/raw/` are excluded from the repo.
