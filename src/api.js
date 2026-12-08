@@ -24,6 +24,19 @@ export const api = {
   risk: () => request("/api/dashboard/risk"),
   fraud: () => request("/api/dashboard/fraud"),
   collections: () => request("/api/dashboard/collections"),
+  exportOptions: (dataset) =>
+    request(`/api/dashboard/export/options?dataset=${encodeURIComponent(dataset)}`),
+  exportData: ({ dataset, start, end, columns }) => {
+    const params = new URLSearchParams({ dataset });
+    if (start && end) {
+      params.set("start", start);
+      params.set("end", end);
+    }
+    if (columns?.length) {
+      params.set("columns", columns.join(","));
+    }
+    return request(`/api/dashboard/export/data?${params.toString()}`);
+  },
   view: (name, limit = 1000) => request(`/api/views/${name}?limit=${limit}`),
   exportUrl: (name) => `${BASE}/api/export/${name}`,
 

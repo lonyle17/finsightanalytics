@@ -21,7 +21,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, Response
 
-from . import auth, dashboard, database, predictions, schemas
+from . import auth, dashboard, dashboard_export, database, predictions, schemas
 
 # Views/tables that may be read verbatim through the generic viewer/export.
 VIEW_WHITELIST = {
@@ -107,6 +107,7 @@ def me(user: dict = Depends(auth.get_current_user)):
 # dashboard
 # --------------------------------------------------------------------------
 app.include_router(dashboard.router)
+app.include_router(dashboard_export.router)
 
 
 @app.get("/api/views/{name}")

@@ -45,3 +45,75 @@ textarea {
 code {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
+
+.pdf-export .no-print {
+  display: none !important;
+}
+
+.pdf-export .overflow-x-auto {
+  overflow: visible !important;
+}
+
+.pdf-export table {
+  min-width: 0 !important;
+  width: 100% !important;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #070b14 !important;
+  }
+
+  body {
+    margin: 0 !important;
+  }
+
+  header,
+  footer,
+  .no-print,
+  [role='dialog'] {
+    display: none !important;
+  }
+
+  main {
+    width: 100% !important;
+  }
+
+  #root {
+    min-height: 0 !important;
+  }
+
+  .dashboard-export-root {
+    width: 100% !important;
+    max-width: none !important;
+  }
+
+  .dashboard-export-root .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  .dashboard-export-root table {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+
+  .dashboard-export-root section,
+  .dashboard-export-root .rounded-2xl {
+    break-inside: avoid;
+  }
+
+  .dashboard-export-root thead {
+    display: table-header-group;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

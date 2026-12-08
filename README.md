@@ -6,6 +6,7 @@
 FinSight Analytics is a fintech business intelligence dashboard built on an analytical banking schema, delivering:
 
 - **Multi-view Portfolio Analytics** — exposure, NPL/delinquency, fraud, and collections dashboards.
+- **Analyst Exports** — date-filtered, column-selectable CSV downloads and current-view PDF reports.
 - **Predictive ML Scoring Sandbox** — real-time customer profiling and fraud batch scoring from trained models.
 - **OpenNPL Compliance Bridge** — automated mapping to EBA non-performing-loan standards (>90 DPD).
 
@@ -117,6 +118,8 @@ Override with a Vite env var if needed: `VITE_API_URL=http://your-host:8000`.
 ### 7. Test
 
 - **Dashboard** → four views (Portfolio, NPL & Delinquency, Fraud, Collections) backed by MySQL.
+  - **Export CSV** → choose available dates, select at least one column, and download row-level data.
+  - **Export PDF** → download the currently viewed dashboard with charts and tables.
 - **ML Sandbox** → customer-profile form (18 fields) + fraud CSV upload
   (use `test_inputs/fraud_5rows.csv`).
 - **Compliance** → compliance summary + severity + flagged loans.

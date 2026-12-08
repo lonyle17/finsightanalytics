@@ -46,6 +46,13 @@ export const SEVERITY_LABELS = {
   watch: "Watch",
 };
 
+export const HOME_OWNERSHIP_LABELS = {
+  MORTGAGE: "Mortgage",
+  RENT: "Rent",
+  OWN: "Own",
+  OTHER: "Other",
+};
+
 export const VERDICT_LABELS = {
   fraud: "Fraud",
   not_fraud: "Not fraud",
@@ -97,6 +104,10 @@ export function formatFraudRule(value) {
 
 export function formatSeverity(value) {
   return labelFor(SEVERITY_LABELS, value);
+}
+
+export function formatHomeOwnership(value) {
+  return labelFor(HOME_OWNERSHIP_LABELS, value);
 }
 
 export function formatVerdict(value) {

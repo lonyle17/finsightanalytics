@@ -50,8 +50,19 @@ export function formatPercent(value, digits = 1) {
 
 export function formatDate(value) {
   if (!value) return "—";
+  const text = String(value);
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(text);
+  if (dateOnly) {
+    const [year, month, day] = text.split("-").map(Number);
+    return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+  }
   const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return String(value);
+  if (Number.isNaN(parsed.getTime())) return text;
   return parsed.toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",

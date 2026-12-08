@@ -8,11 +8,11 @@
 
 ## Production dashboard
 
-The shared UST EC2 serves the frontend and proxies the dashboard and prediction endpoints to the loopback-only FinSight FastAPI service. That service runs `backend.public_dashboard:app` with a TLS-verified, read-only MySQL account for `2026_3dsa_1_finsightanalytics`. It mounts the aggregate dashboard routes plus the inference-only `/api/predict/*` routes, which load `ml/models/*.joblib` locally and never query MySQL. Its production environment is managed on EC2. The frontend uses same-origin API URLs by default for production builds.
+The shared UST EC2 serves the frontend and proxies the dashboard, export, and prediction endpoints to the loopback-only FinSight FastAPI service. That service runs `backend.public_dashboard:app` with a TLS-verified, read-only MySQL account for `2026_3dsa_1_finsightanalytics`. It mounts the aggregate dashboard routes, read-only demo export routes, and the inference-only `/api/predict/*` routes, which load `ml/models/*.joblib` locally and never query MySQL. Its production environment is managed on EC2. The frontend uses same-origin API URLs by default for production builds.
 
 The SQL in `mysql/production/` is a separately reviewed one-time bootstrap for an existing, verified empty schema. Take a private schema backup before applying the numbered scripts. Run 01, the optional synthetic sample data in 02, and 03 in order using a session already scoped to the intended schema. Run 04 to verify the resulting objects and row counts. The normal frontend workflow does not apply these scripts. Stop and inspect the schema after any partial failure.
 
-The full API instructions below are for development or a separate reviewed rollout. The public production service exposes aggregate queries and model inference only — no auth, exports, or generic table browser.
+The full API instructions below are for development or a separate reviewed rollout. The public production service exposes aggregate queries, synthetic demo exports, and model inference only — no auth or generic table browser.
 
 ## Why some tabs show “unavailable”
 
@@ -132,7 +132,25 @@ All routes are read-only, use existing tables (no migration), and live under `/a
 which the restricted nginx block already proxies. Deploy the updated `backend/` and restart
 `backend.public_dashboard:app`; no nginx or schema change is required.
 
-## 8. openNPL — default state
+## 8. Analyst exports
+
+The Dashboard tab has CSV and PDF export controls:
+
+- **CSV** uses `backend/dashboard_export.py`:
+  - `GET /api/dashboard/export/options?dataset=loans|transactions|overdue_installments`
+  - `GET /api/dashboard/export/data?dataset=...&start=YYYY-MM-DD&end=YYYY-MM-DD&columns=...`
+  - CSV is generated in the browser so it can reuse the dashboard’s friendly labels.
+- **PDF** is generated in the browser from the current dashboard view with `html2canvas-pro` and
+  `jspdf`, with browser print-to-PDF as a fallback.
+
+Both endpoints are read-only, use existing tables, and live under `/api/dashboard/`, already
+covered by the restricted nginx proxy. Deploy the updated `backend/` and restart the service;
+no nginx or schema change is required. Exports are capped at 50,000 rows and 5,000 distinct dates.
+
+> The exports expose row-level data and currently operate on synthetic demo data. Before loading
+> real borrower or transaction data, put the export endpoints behind authentication/authorization.
+
+## 9. openNPL — default state
 
 - The openNPL tab reads the **committed** report `npl_outputs/npl_summary.json` via
   `/api/compliance/npl`. That endpoint is mounted by the development API and must be added to the
@@ -151,6 +169,8 @@ curl https://www.finsightanalytics.space/api/dashboard/kpis  # -> JSON of KPIs
 curl https://www.finsightanalytics.space/api/dashboard/risk
 curl https://www.finsightanalytics.space/api/dashboard/fraud
 curl https://www.finsightanalytics.space/api/dashboard/collections
+curl 'https://www.finsightanalytics.space/api/dashboard/export/options?dataset=loans'
+curl 'https://www.finsightanalytics.space/api/dashboard/export/data?dataset=loans&columns=loan_id,status,loan_amount'
 curl -s -X POST https://www.finsightanalytics.space/api/predict/batch \
   -F model=fraud -F file=@test_inputs/fraud_5rows.csv        # -> {"model":"fraud","count":5,...}
 ```
