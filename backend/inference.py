@@ -71,26 +71,45 @@ def _cluster_name(cluster: int) -> str:
 
 
 def predict_fraud(data: dict, threshold: float | None = None) -> dict:
+    return predict_fraud_batch([data], threshold)[0]
+
+
+def predict_fraud_batch(rows: list[dict], threshold: float | None = None) -> list[dict]:
+    if not rows:
+        return []
     meta = load_json(FRAUD_META)
     thr = threshold if threshold is not None else float(meta.get("threshold", 0.5))
-    vec = features.build_vector(data, features.FRAUD_FEATURE_COLS)
-    p = float(_fraud_model().predict_proba([vec])[0][1])
-    return {
-        "fraud_probability": round(p, 4),
-        "threshold": round(thr, 4),
-        "verdict": "fraud" if p >= thr else "not_fraud",
-    }
+    vectors = [features.build_vector(row, features.FRAUD_FEATURE_COLS) for row in rows]
+    return [
+        {
+            "fraud_probability": round(float(probability), 4),
+            "threshold": round(thr, 4),
+            "verdict": "fraud" if probability >= thr else "not_fraud",
+        }
+        for probability in _fraud_model().predict_proba(vectors)[:, 1]
+    ]
 
 
 def predict_profile(data: dict) -> dict:
-    vec = customer_features.build_vector(data, customer_features.CUSTOMER_FEATURE_COLS)
+    return predict_profile_batch([data])[0]
+
+
+def predict_profile_batch(rows: list[dict]) -> list[dict]:
+    if not rows:
+        return []
+    vectors = [customer_features.build_vector(row, customer_features.CUSTOMER_FEATURE_COLS) for row in rows]
     model = _profile_model()
-    cluster = int(model.predict([vec])[0])
-    confidence = float(model.predict_proba([vec])[0].max())
-    meta = _cluster_meta(cluster)
-    return {
-        "cluster_id": cluster,
-        "cluster_name": meta.get("name") or f"cluster_{cluster}",
-        "cluster_description": meta.get("description", ""),
-        "confidence": round(confidence, 4),
-    }
+    probabilities = model.predict_proba(vectors)
+    clusters = model.classes_[probabilities.argmax(axis=1)]
+    results = []
+    metadata = {int(cluster): _cluster_meta(int(cluster)) for cluster in set(clusters)}
+    for cluster, confidence in zip(clusters, probabilities.max(axis=1), strict=True):
+        cluster = int(cluster)
+        meta = metadata[cluster]
+        results.append({
+            "cluster_id": cluster,
+            "cluster_name": meta.get("name") or f"cluster_{cluster}",
+            "cluster_description": meta.get("description", ""),
+            "confidence": round(float(confidence), 4),
+        })
+    return results

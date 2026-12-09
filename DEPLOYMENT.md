@@ -8,20 +8,20 @@
 
 ## Production dashboard
 
-The shared UST EC2 serves the frontend and proxies the dashboard, export, and prediction endpoints to the loopback-only FinSight FastAPI service. That service runs `backend.public_dashboard:app` with a TLS-verified, read-only MySQL account for `2026_3dsa_1_finsightanalytics`. It mounts the aggregate dashboard routes, read-only demo export routes, and the inference-only `/api/predict/*` routes, which load `ml/models/*.joblib` locally and never query MySQL. Its production environment is managed on EC2. The frontend uses same-origin API URLs by default for production builds.
+The shared UST EC2 serves the frontend and proxies aggregate dashboard
+queries to the existing read-only MySQL service for `2026_3dsa_1_finsightanalytics`.
+The three `/api/predict/` endpoints use a separate loopback-only service running
+`backend.prediction_service:app`. It reads the committed model files and requires
+no MySQL credentials. The frontend uses same-origin API URLs.
 
 The SQL in `mysql/production/` is a separately reviewed one-time bootstrap for an existing, verified empty schema. Take a private schema backup before applying the numbered scripts. Run 01, the optional synthetic sample data in 02, and 03 in order using a session already scoped to the intended schema. Run 04 to verify the resulting objects and row counts. The normal frontend workflow does not apply these scripts. Stop and inspect the schema after any partial failure.
 
 The full API instructions below are for development or a separate reviewed rollout. The public production service exposes aggregate queries, synthetic demo exports, and model inference only — no auth or generic table browser.
 
-## Why some tabs show “unavailable”
-
-The React app uses same-origin API URLs in production builds. `/api/dashboard/*` is proxied to the
-FinSight FastAPI service and works. `/api/predict/*` and `/api/compliance/*` need their service
-routes and nginx locations; until those are deployed, the ML Sandbox and Compliance tabs show a
-designed unavailable state instead of a raw `NetworkError`.
-
----
+The full FastAPI deployment instructions below are for local development or a
+separate reviewed backend rollout. The static GitHub workflow publishes only the
+frontend. Updating backend models on EC2 uses the prediction service described
+below.
 
 ## 1. Deploy the FastAPI backend on the EC2 host
 
@@ -109,13 +109,17 @@ prediction. No extra step. The host service needs the model artifacts plus `scik
 - **Customer profile** (real-time): the form POSTs `18` feature values to `/api/predict/customer-profile`.
 - **Fraud batch** (file): uploads a CSV with columns `amount,v1..v28` to `/api/predict/batch`.
 
-Both are served by `backend/predictions.py`, which the dev API (`backend.main:app`) and the
-production service (`backend.public_dashboard:app`) mount identically. They work once the
-service is running with `ml/models/` present and nginx proxies `/api/predict/` (steps 1–3).
-Prediction routes are inference-only and never query MySQL.
+The development API and the dedicated production prediction service share
+`backend/predictions.py`. The batch endpoint accepts CSVs up to 2 MiB and 5,000
+rows. Both features use only the committed artifacts in `ml/models/`.
 
-The static-site workflow ships only `deploy/site/`. Deploy the updated `backend/` and
-`ml/models/` to the host and restart the FastAPI service separately.
+Production runs `ust-finsight-predictions.service` on loopback port `18189`.
+Stage a release from the intended Git commit, create a clean Python 3.14
+environment, and install `requirements.txt` and `backend/requirements.txt` with
+binary wheels. Validate both prediction endpoints using synthetic inputs before
+switching the systemd service to the staged release. Keep the previous release
+for rollback. The production Nginx site proxies only the exact prediction
+endpoints to this service.
 
 ## 7. Dashboard views
 

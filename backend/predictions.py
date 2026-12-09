@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import io
+from itertools import islice
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
@@ -17,6 +18,8 @@ from . import schemas
 router = APIRouter(prefix="/api/predict", tags=["predictions"])
 
 _BATCH_MODELS = ("fraud", "customer-profile")
+_MAX_CSV_BYTES = 2 * 1024 * 1024
+_MAX_CSV_ROWS = 5000
 
 
 def _inference():
@@ -37,21 +40,26 @@ def predict_profile(body: schemas.CustomerProfileInput):
 
 
 @router.post("/batch")
-async def predict_batch(model: str = Form(...), file: UploadFile = File(...)):
+def predict_batch(model: str = Form(...), file: UploadFile = File(...)):
     if model not in _BATCH_MODELS:
         raise HTTPException(status_code=400, detail="model must be 'fraud' or 'customer-profile'")
 
-    raw = await file.read()
+    raw = file.file.read(_MAX_CSV_BYTES + 1)
+    if len(raw) > _MAX_CSV_BYTES:
+        raise HTTPException(status_code=413, detail="CSV must be 2 MiB or smaller")
     try:
         content = raw.decode("utf-8-sig")  # tolerate a UTF-8 BOM from spreadsheet exports
     except UnicodeDecodeError:
         raise HTTPException(status_code=400, detail="CSV must be UTF-8 encoded") from None
 
     reader = csv.DictReader(io.StringIO(content))
+    rows = list(islice(reader, _MAX_CSV_ROWS + 1))
+    if len(rows) > _MAX_CSV_ROWS:
+        raise HTTPException(status_code=413, detail="CSV must contain at most 5000 rows")
     inference = _inference()
-    fn = inference.predict_fraud if model == "fraud" else inference.predict_profile
+    fn = inference.predict_fraud_batch if model == "fraud" else inference.predict_profile_batch
     try:
-        results = [fn(row) for row in reader]
+        results = fn(rows)
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=f"Invalid CSV row: {exc}") from None
     return {"model": model, "count": len(results), "predictions": results}
