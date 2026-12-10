@@ -133,22 +133,55 @@ optional **live bridge** and a validated **CSV ingest** for local demos.
 
 ### Prerequisites
 
-- **PostgreSQL** (local) — holds the `npl` mirror schema.
+- **PostgreSQL** (local) — holds the `credit` source schema and the `npl` mirror schema.
 - `psycopg2-binary` (already in `requirements.txt`).
+
+> `etl_scripts/npl_export.py` runs entirely inside PostgreSQL. Its SQL reads
+> `credit.loan_origination` and `credit.ref_loan_status` from the PostgreSQL database, **not** from
+> MySQL. A PostgreSQL database with only a MySQL connection configured will fail at this step.
+
+### 0. Load the PostgreSQL `credit` schema (fresh database only)
+
+If the target PostgreSQL database does not already have `credit.loan_origination` and
+`credit.ref_loan_status`, load the PostgreSQL schema and sample seed first:
+
+```powershell
+$psql = 'C:\Program Files\PostgreSQL\19\bin\psql.exe'
+& $psql -U postgres -h localhost -d postgres -c "CREATE DATABASE finsight;"
+& $psql -U postgres -h localhost -d finsight -v ON_ERROR_STOP=1 -f sql_schema\credit_risk_schema.sql
+& $psql -U postgres -h localhost -d finsight -v ON_ERROR_STOP=1 -f sql_schema\seed_synthetic.sql
+```
+
+> **Warning:** `sql_schema/credit_risk_schema.sql` starts with `DROP SCHEMA IF EXISTS credit CASCADE;`.
+> Run it only against a dedicated/demo database, never a database whose `credit` schema you need to keep.
+
+Verify:
+
+```powershell
+& $psql -U postgres -h localhost -d finsight -c "SELECT count(*) FROM credit.loan_origination;"
+```
 
 ### 1. Create the `npl` schema and load data
 
 ```bash
-python etl_scripts/npl_export.py --db "postgresql://user:pass@localhost:5432/db"
+python etl_scripts/npl_export.py --db "postgresql://user:pass@localhost:5432/finsight"
 ```
 
-Creates the `npl` schema (from `sql_schema/npl_schema.sql`) and maps `credit.loan_origination`
-into it (counterparty, loan, enforcement).
+Creates the `npl` schema (from `sql_schema/npl_schema.sql`) and maps the PostgreSQL
+`credit.loan_origination` data into it (counterparty, loan, enforcement).
+
+> Use a literal `@` in the DSN, not `\@`. If the password contains `@`, `:`, `/`, `#`, or `%`, URL
+> parsing can break; set `PGPASSWORD` and omit the password from the URL instead:
+>
+> ```powershell
+> $env:PGPASSWORD = 'your-password'
+> python etl_scripts/npl_export.py --db "postgresql://postgres@localhost:5432/finsight"
+> ```
 
 ### 2. Generate the static compliance report
 
 ```bash
-python etl_scripts/npl_report.py --db "postgresql://user:pass@localhost:5432/db"
+python etl_scripts/npl_report.py --db "postgresql://user:pass@localhost:5432/finsight"
 ```
 
 Writes `npl_outputs/npl_summary.json` and `npl_outputs/npl_flagged_loans.csv`.
@@ -158,7 +191,7 @@ Writes `npl_outputs/npl_summary.json` and `npl_outputs/npl_flagged_loans.csv`.
 Add to `backend/.env`:
 
 ```
-OPENNPL_DATABASE_URL=postgresql://user:pass@localhost:5432/db
+OPENNPL_DATABASE_URL=postgresql://user:pass@localhost:5432/finsight
 ```
 
 Restart the backend. The **Compliance** tab now queries the `npl` schema live (shows a **Live** badge).
@@ -173,6 +206,25 @@ validated against the schema; if any row is invalid, nothing is inserted and an 
 A successful ingest updates both the live and static summaries.
 
 Sample: `test_inputs/npl_ingest_sample.csv`.
+
+### Expand the demo data
+
+To append at least 100 rows to every dashboard source and rebuild the openNPL mirror:
+
+```powershell
+python etl_scripts/generate_demo_data.py --count 150
+```
+
+The generator:
+
+- appends synthetic borrowers, loans, installments, card transactions, and fraud cases to the
+  MySQL and PostgreSQL `credit` schemas;
+- refreshes `credit.monthly_transaction_summary` and the PostgreSQL materialized monthly view;
+- rebuilds the PostgreSQL `npl` schema from `credit.loan_origination`;
+- regenerates `npl_outputs/npl_summary.json` and `npl_flagged_loans.csv`.
+
+It requires both `DATABASE_URL` and `OPENNPL_DATABASE_URL` in `backend/.env`. It appends to existing
+data rather than deleting it, except that the PostgreSQL `npl` mirror is intentionally rebuilt.
 
 ---
 
@@ -193,7 +245,7 @@ Sample: `test_inputs/npl_ingest_sample.csv`.
     leave it unset to use the static report.
   - **Refresh the static report on the live site** (regenerate, then commit + push):
     ```bash
-    python etl_scripts/npl_export.py --db "postgresql://…"   # MySQL credit -> Postgres npl
+    python etl_scripts/npl_export.py --db "postgresql://…"   # PostgreSQL credit -> PostgreSQL npl
     python etl_scripts/npl_report.py --db "postgresql://…"   # npl -> npl_outputs/*
     git add npl_outputs/npl_summary.json && git commit -m "refresh NPL report" && git push
     ```
